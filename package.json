@@ -1,0 +1,16 @@
+{
+  "name": "job-radar",
+  "version": "1.0.0",
+  "description": "Human-in-the-loop automated job discovery, deduplication, live-link verification, Excel tracking, and Telegram alert pipeline.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "fetch": "node scripts/fetch_freehire.mjs",
+    "merge": "node scripts/merge_dedup.mjs",
+    "check": "node scripts/check_liveness.mjs",
+    "notify": "node scripts/notify_telegram.mjs"
+  },
+  "license": "MIT"
+}

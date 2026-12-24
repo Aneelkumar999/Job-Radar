@@ -1,0 +1,20 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+
+# Personal data & outputs
+tracker.xlsx
+all_jobs_deduped.csv
+cv.md
+*.pdf
+data/
+output/
+
+# Dependencies & caches
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
