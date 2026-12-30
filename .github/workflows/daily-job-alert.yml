@@ -1,0 +1,85 @@
+name: Daily 8 AM IST Job Alert
+
+on:
+  schedule:
+    # 02:25 UTC = 07:55 AM IST (buffers slight GitHub Actions cron drift to land near 8:00 AM IST)
+    - cron: '25 2 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  scan-score-alert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch FreeHire jobs (last 24h)
+        env:
+          DAYS: '1'
+          COUNTRY: 'IN'
+          OUT_FILE: data/freehire_results.json
+        run: node scripts/fetch_freehire.mjs
+
+      - name: Fetch JobSpy jobs (best-effort)
+        continue-on-error: true
+        env:
+          HOURS_OLD: '24'
+          OUT_FILE: data/jobspy_results.json
+        run: python scripts/fetch_jobspy.py
+
+      - name: Merge & deduplicate
+        run: node scripts/merge_dedup.mjs
+
+      - name: Verify live/open links
+        env:
+          IN_FILE: data/all_jobs_deduped.json
+          LIMIT: '30'
+          OUT_FILE: data/checked_jobs.json
+        run: node scripts/check_liveness.mjs
+
+      - name: Score new roles & send Telegram alert
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MIN_SCORE: '3.5'
+          TOP_N: '3'
+        run: node scripts/score_and_alert.mjs
+
+      - name: Build downloadable tracker artifact
+        if: always()
+        run: python scripts/update_tracker.py tracker.xlsx data/top_jobs.json
+
+      - name: Upload daily shortlist & tracker artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-job-shortlist-${{ github.run_id }}
+          path: |
+            data/top_jobs.json
+            tracker.xlsx
+          retention-days: 30
+
+      - name: Persist seen jobs to prevent duplicate alerts
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ -f data/seen_jobs.json ]; then
+            git add -f data/seen_jobs.json
+            git diff --cached --quiet || (git commit -m "chore: update seen jobs [skip ci]" && git push)
+          fi
